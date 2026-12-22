@@ -10,8 +10,10 @@ print("TestConnection completed successfully for all accounts")
 
 # write the failed accounts to a file
 with open('test_connection_failed_accounts.csv', 'w+') as file:
-    for account in test_connection_failed_accounts:
-        file.write(f"{account[0]},{account[1]}\n")
+    file.writelines(
+        f"{name},{provider_account_id}\n"
+        for name, provider_account_id in test_connection_failed_accounts
+    )
 print(
     "Accounts which failed test_connection are successfully written to test_connection_failed_accounts.csv"
 )

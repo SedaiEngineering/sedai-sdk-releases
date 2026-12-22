@@ -3,14 +3,66 @@
 Changes to the `sedai_sdk` Python package, newest first.
 For the TypeScript / JavaScript SDK, see [CHANGELOG-typescript.md](./CHANGELOG-typescript.md).
 
+# 1.4.1 - 2026-12-22
+
+### Changed
+
+- **Breaking.** Switching to the mode a resource, group or account is already in changes nothing
+  on Sedai 1.149 and later: the limits are not reset, and the call returns `True`. That includes a
+  mode a resource or group inherits, so the switch doesn't give it settings of its own. To tell
+  this case apart from a switch Sedai did not save, each switch reads the target's settings first,
+  one extra call. This applies to
+  [`change_resource_mode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html#change_resource_mode),
+  [`change_group_mode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html#change_group_mode),
+  [`change_account_mode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html#change_account_mode)
+  and [`change_resource_mode_bulk`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html#change_resource_mode_bulk).
+  What changes for your code:
+  - On Sedai 1.149 and later, such a switch returned `False`, which the docs said meant "no
+    settings". It now returns `True`, which means the target is in the requested mode: the switch
+    was saved, or the target was already in that mode. `False` still means the resource or group
+    has no settings.
+  - [`preview_mode_change`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html#preview_mode_change)
+    shows no changes for a switch to the mode the resource is already in, so with
+    `ignore_guardrail_reset=False` such a switch is no longer refused, even when the resource's
+    limits differ from the mode's defaults.
+  - When Sedai saves nothing and the settings don't show the target already in the requested
+    mode, the call now raises `RuntimeError` ("Sedai did not confirm ...") instead of returning
+    `False`. In `change_resource_mode_bulk`, that error goes in `errors`. An account with no
+    settings at all also raises this error now, because Sedai answers its settings read the same
+    way as a failed one.
+  - `change_resource_mode` and `change_resource_mode_bulk` with `ignore_guardrail_reset=True` no
+    longer send the switch for a resource with no settings: they give `False` straight away, as
+    they already did with the default `ignore_guardrail_reset=False`.
+- **Breaking.** [`change_resource_mode_bulk`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html#change_resource_mode_bulk)
+  raises `ValueError`, before any call to Sedai, when the same resource ID is listed more than
+  once in `items`. Such a batch could get past the `ignore_guardrail_reset=False` check: each
+  resource was previewed against its settings before the batch, and only its last preview was
+  checked, so a switch that resets tuned limits could go through without the warning. List each
+  resource once.
+- Clearer docs for Speed mode (`TURBO`). The docs for
+  [`AggressionMode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/aggression_mode.html#AggressionMode),
+  the [`aggressionMode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/settings.html#ContainerAppSettings.aggressionMode)
+  setting and the [`sedai.mode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/mode.html)
+  functions now say:
+  - **Speed mode is turned on per tenant, and the SDK doesn't check.** Sedai turns Speed mode on
+    for each customer separately. Sedai's API doesn't check whether it's on, so the SDK can set
+    `TURBO` on a tenant where the Sedai UI doesn't offer Speed mode, both through the mode switch
+    functions (`change_resource_mode`, `change_group_mode`, `change_account_mode` and
+    `change_resource_mode_bulk`) and by saving `aggressionMode = TURBO` with
+    `update_resource_settings`, `update_group_settings` or `update_account_settings`. Use `TURBO`
+    only after Sedai has turned Speed mode on for your tenant.
+  - The names the Sedai UI uses: for Kubernetes, Safety (`PROD`), Expedited (`EXPEDITE`) and Speed
+    (`TURBO`); for ECS, Default (`PROD`) and Expedite (`EXPEDITE`).
+  - Speed mode, the mode switch functions, `get_mode_defaults` and `preview_mode_change` need
+    Sedai 1.149 or later, and the mode switch functions need an admin-role API key.
+
 # 1.4.0 - 2026-11-24
 
 ### Added
 
 - [`sedai.aggression_mode.AggressionMode`](https://sedaiengineering.github.io/sedai-sdk-python/sedai/aggression_mode.html):
   three-valued optimization-aggression setting for Kube and ECS resources — `PROD` /
-  `EXPEDITE` / `TURBO` — mirroring the server-side Java enum `OptimizationMode`
-  (`org.sedai.models.common.optimization.OptimizationMode`). Renamed to `AggressionMode` in the
+  `EXPEDITE` / `TURBO`. Renamed to `AggressionMode` in the
   SDK because the Python name `optimizationMode` was already taken on `BaseSettings` for the
   autonomy level (`SettingsConfigMode`). Available as `KubeAppSettings.aggressionMode` and
   `ECSAppSettings.aggressionMode`; accepts either an `AggressionMode` enum value or the matching
@@ -87,7 +139,7 @@ For the TypeScript / JavaScript SDK, see [CHANGELOG-typescript.md](./CHANGELOG-t
   - `preview_mode_change(resource_id, target_mode)` returns the `ModeChangeDiff` the server would
     apply — a per-field classification into `.keeps`, `.overwrites` and `.clears`, with
     `has_destructive_changes` summing the last two. Mirrors the server's
-    `ModeGuardrailDefaults.java` apply semantics: a stored value of `None`, `-1` sentinel or
+    apply semantics: a stored value of `None`, `-1` sentinel or
     wire-wrapped null MetricValue is `unset` and preserved on any transition, and null target
     fields in the mode defaults clear CPU/memory guardrails. No mode sets a replica default
     today, so a switch leaves replicas as they are, and they are not surfaced in the diff.
